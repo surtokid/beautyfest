@@ -875,6 +875,7 @@
           <span class="text-slate-400 font-bold">Tipe Pelanggan</span>
           <span id="ticketCustomerType" class="font-extrabold text-slate-800 text-right">Belum Diisi</span>
         </div>
+        <button id="ticketCustomerTypeOpen" type="button" onclick="openTicketCustomerType()" class="hidden text-rose-700 font-bold underline">Isi Tipe Pelanggan</button>
         <div class="flex justify-between border-b border-rose-100 pb-2">
           <span class="text-slate-400 font-bold">Domisili</span>
           <span id="ticketWilayah" class="font-extrabold text-slate-800 text-right">--</span>
@@ -1547,7 +1548,10 @@
           const { data, error } = await supabaseClient
             .rpc('lihat_tiket_event', { p_token: token });
           if (error) throw error;
-          if (data) renderSuccessTicket(data);
+          if (data) {
+            renderSuccessTicket(data);
+            if (!data.tipe_pelanggan) openTicketCustomerType();
+          }
         } catch (err) {
           console.warn("Gagal membuka kupon dari token URL:", err);
         } finally {
@@ -2004,9 +2008,46 @@
       document.getElementById('ticketNama').innerText = data.nama || '--';
       document.getElementById('ticketWhatsapp').innerText = data.whatsapp || '--';
       document.getElementById('ticketCustomerType').textContent = data.tipe_pelanggan || 'Belum Diisi';
+      document.getElementById('ticketCustomerTypeOpen').classList.toggle('hidden', Boolean(data.tipe_pelanggan));
       document.getElementById('ticketWilayah').innerText = [data.kabupaten, data.provinsi].filter(Boolean).join(', ') || '--';
       document.getElementById('ticketKode').innerText = data.kode_undian || '--';
 
+    }
+
+    function openTicketCustomerType() {
+      if (!currentActiveTicketData?.public_token || currentActiveTicketData.tipe_pelanggan) return;
+      const dialog = document.getElementById('ticketCustomerTypeDialog');
+      if (dialog.open) return;
+      document.getElementById('ticketCustomerTypeForm').reset();
+      document.getElementById('ticketCustomerTypeError').textContent = '';
+      dialog.showModal();
+    }
+
+    async function saveTicketCustomerType(event) {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const ticket = currentActiveTicketData;
+      const type = new FormData(form).get('ticketType');
+      const button = form.querySelector('[type="submit"]');
+      const errorMessage = document.getElementById('ticketCustomerTypeError');
+      if (!ticket?.public_token || !type || button.disabled) return;
+      button.disabled = true;
+      errorMessage.textContent = '';
+      try {
+        const { data, error } = await supabaseClient.rpc('isi_tipe_pelanggan_tiket', {
+          p_token: ticket.public_token,
+          p_tipe: type
+        });
+        if (error || !data) throw error || new Error('Tiket tidak ditemukan.');
+        if (currentActiveTicketData?.public_token === ticket.public_token) {
+          renderSuccessTicket({ ...ticket, tipe_pelanggan: data });
+        }
+        document.getElementById('ticketCustomerTypeDialog').close();
+      } catch (error) {
+        errorMessage.textContent = 'Tipe pelanggan belum bisa disimpan. Coba lagi.';
+      } finally {
+        button.disabled = false;
+      }
     }
 
     function shareTicketToWA() {
@@ -2841,5 +2882,22 @@
       } catch (e) {}
     }
   </script>
+  <dialog id="ticketCustomerTypeDialog" aria-labelledby="ticketCustomerTypeTitle" class="w-[calc(100%-2rem)] max-w-sm rounded-2xl p-5 shadow-xl backdrop:bg-slate-900/60">
+    <form id="ticketCustomerTypeForm" onsubmit="saveTicketCustomerType(event)" class="space-y-3">
+      <h2 id="ticketCustomerTypeTitle" class="text-lg font-extrabold">Konfirmasi Tipe Pelanggan</h2>
+      <p class="text-sm text-slate-600">Pilih tipe pelanggan, lalu simpan pilihanmu.</p>
+      <fieldset class="space-y-2">
+        <legend class="sr-only">Tipe Pelanggan</legend>
+        <label class="flex min-h-11 items-center gap-2 rounded-xl border border-rose-100 px-3"><input type="radio" name="ticketType" value="Pelanggan Umum" required> Pelanggan Umum</label>
+        <label class="flex min-h-11 items-center gap-2 rounded-xl border border-rose-100 px-3"><input type="radio" name="ticketType" value="Jastiper" required> Jastiper</label>
+        <label class="flex min-h-11 items-center gap-2 rounded-xl border border-rose-100 px-3"><input type="radio" name="ticketType" value="Reseller" required> Reseller</label>
+      </fieldset>
+      <p id="ticketCustomerTypeError" role="alert" class="text-sm text-rose-700"></p>
+      <div class="flex justify-end gap-2">
+        <button type="button" onclick="this.closest('dialog').close()" class="min-h-11 rounded-xl px-3 font-bold text-slate-600">Nanti</button>
+        <button type="submit" class="min-h-11 rounded-xl bg-rose-600 px-3 font-bold text-white disabled:opacity-50">Simpan</button>
+      </div>
+    </form>
+  </dialog>
 </body>
 </html>
