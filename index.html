@@ -193,7 +193,7 @@
     #pageDatabase:not(.hidden) { display: flex; flex-direction: column; min-height: 0; }
     nav a[aria-current="page"] { background: #f9ddeb; color: #9f315e; }
     #databaseTableScroll { overflow-x: auto; }
-    #pageDatabase table { width: max-content; table-layout: auto; }
+    #pageDatabase table { width: 100%; table-layout: auto; }
     #pageDatabase :is(th, td) {
       padding: .35rem .5rem;
       white-space: nowrap;
@@ -202,7 +202,11 @@
     #pageDatabase tbody tr { height: 46px; }
     #pageDatabase td button { min-height: 32px; }
     #pageDatabase td[colspan] { height: 46px; }
-    #pageDatabase .database-brand-list { display: grid; gap: .15rem; }
+    #pageDatabase .database-brand-column { width: 20%; }
+    #pageDatabase td:is(:nth-child(4), :nth-child(n+8):nth-child(-n+11)),
+    #pageDatabase td[data-label="Brand Favorit"] { white-space: normal; }
+    #pageDatabase .database-brand-list { display: flex; flex-wrap: wrap; gap: .15rem .35rem; }
+    #pageDatabase .database-brand-list > li:not(:last-child)::after { content: ","; }
     #pageDatabase td a { display: inline; }
     @media (max-width: 900px) {
       #pageDatabase :is(table, thead, tbody, tr) { display: block; width: 100%; }
