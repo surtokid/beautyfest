@@ -188,26 +188,21 @@
     #drawDateForm h2 { font-size: 1.75rem; }
     #drawDateForm button, #pageDatabase :is(button,label.btn-active) { min-height: 44px; }
     #pageDatabase thead { background: #f9e8f2; }
-    #databaseTableBody tr:nth-child(even) { background: #fff8fc; }
+    #dashboardTableBody tr:nth-child(even) { background: #fff8fc; }
     body:has(#pageDatabase:not(.hidden)) > footer { display: none; }
     #pageDatabase:not(.hidden) { display: flex; flex-direction: column; min-height: 0; }
     nav a[aria-current="page"] { background: #f9ddeb; color: #9f315e; }
-    #pageDatabase table { table-layout: fixed; }
+    #databaseTableScroll { overflow-x: auto; }
+    #pageDatabase table { width: max-content; table-layout: auto; }
     #pageDatabase :is(th, td) {
-      padding: .35rem .4rem;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      padding: .35rem .5rem;
       white-space: nowrap;
+      vertical-align: top;
     }
     #pageDatabase tbody tr { height: 46px; }
     #pageDatabase td button { min-height: 32px; }
     #pageDatabase td[colspan] { height: 46px; }
-    #pageDatabase th:nth-child(1) { width: 2rem; }
-    #pageDatabase th:nth-child(2) { width: 2.5rem; }
-    #pageDatabase th:nth-child(4) { width: 14%; }
-    #pageDatabase th:nth-child(5) { width: 12%; }
-    #pageDatabase th:last-child { width: 4.5rem; }
-    #pageDatabase .database-brand-column { width: 12%; }
+    #pageDatabase .database-brand-list { display: grid; gap: .15rem; }
     #pageDatabase td a { display: inline; }
     @media (max-width: 900px) {
       #pageDatabase :is(table, thead, tbody, tr) { display: block; width: 100%; }
@@ -235,7 +230,7 @@
       #pageDatabase tbody td[colspan] { display: block; height: auto; white-space: normal; }
       #pageDatabase tbody td:last-child div { justify-content: flex-start; }
       #pageDatabase tbody td button { min-width: 44px; min-height: 44px; }
-      #databasePager { display: none; }
+      #pageDatabase td[data-label="Brand Favorit"] { align-items: start; }
     }
 
     #pageUndian { background: transparent; }
@@ -1022,12 +1017,12 @@
         <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs">
           <i class="fa-solid fa-magnifying-glass"></i>
         </span>
-        <input type="text" id="dashboardSearch" aria-label="Cari peserta" oninput="databasePage = 1; filterDashboardData()" placeholder="Cari nama, WhatsApp, nomor undian..."
+        <input type="text" id="dashboardSearch" aria-label="Cari peserta" oninput="filterDashboardData()" placeholder="Cari nama, WhatsApp, nomor undian..."
           class="w-full h-10 pl-9 pr-3 text-xs rounded-xl border border-rose-100 bg-rose-50/20 focus:outline-none focus:ring-2 focus:ring-rose-200">
       </div>
     </div>
 
-    <div class="flex-1 min-w-0">
+    <div id="databaseTableScroll" class="min-w-0">
         <table id="databaseTable" role="table" aria-label="Database peserta undian" class="w-full text-left text-xs">
           <thead role="rowgroup" class="bg-rose-50/50 text-slate-600 font-extrabold sticky top-0 z-10 border-b border-rose-100 whitespace-nowrap">
             <tr role="row">
@@ -1055,11 +1050,7 @@
         </table>
     </div>
 
-    <div id="databasePager" class="px-3 sm:px-5 border-t border-rose-100 flex items-center justify-between gap-2 text-xs">
-      <button id="databasePrevious" type="button" onclick="changeDatabasePage(-1)" class="font-bold px-2 disabled:opacity-40">Sebelumnya</button>
-      <span id="databasePageLabel" class="text-center" aria-live="polite"></span>
-      <button id="databaseNext" type="button" onclick="changeDatabasePage(1)" class="font-bold px-2 disabled:opacity-40">Berikutnya</button>
-    </div>
+    <div id="databaseLoadMore" class="h-px" aria-hidden="true"></div>
 
     <!-- Modal Edit Peserta -->
     <div id="editParticipantModal" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
@@ -2197,54 +2188,40 @@
       return `${day}/${month}/${year} ${hours}:${mins}`;
     }
 
-    let databasePage = 1;
-    const databaseMobileLayout = window.matchMedia("(max-width: 900px)");
+    const databaseBatchSize = 50;
+    let databaseFilteredRows = [];
+    let databaseRenderedCount = 0;
 
-    function changeDatabasePage(direction) {
-      databasePage += direction;
-      filterDashboardData();
-    }
-
-    window.addEventListener('resize', () => {
-      if (!databaseMobileLayout.matches && window.location.hash === '#database' && isAdminSession(adminSession)) filterDashboardData();
-    });
-    databaseMobileLayout.addEventListener('change', () => {
-      if (window.location.hash === '#database' && isAdminSession(adminSession)) filterDashboardData();
+    const databaseLoadObserver = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting) &&
+          location.hash === '#database' && isAdminSession(adminSession)) {
+        appendDatabaseRows();
+      }
     });
 
     function renderDashboardTable(dataList) {
+      databaseFilteredRows = dataList;
+      databaseRenderedCount = 0;
       const tbody = document.getElementById('dashboardTableBody');
-      if (!tbody) return;
-      tbody.innerHTML = '';
-      const totalCount = document.getElementById('dashboardTotalCount');
-      if (totalCount) totalCount.innerText = dataList.length;
-      const head = document.querySelector('#databaseTable thead');
-      const pager = document.getElementById('databasePager');
-      const availableHeight = document.documentElement.clientHeight - head.getBoundingClientRect().bottom - pager.offsetHeight - 2;
-      const pageSize = databaseMobileLayout.matches
-        ? Math.max(1, dataList.length)
-        : Math.max(1, Math.floor(availableHeight / 46));
-      const pageCount = Math.max(1, Math.ceil(dataList.length / pageSize));
-      databasePage = Math.min(pageCount, Math.max(1, databasePage));
-      const offset = (databasePage - 1) * pageSize;
-      document.getElementById('databasePrevious').disabled = databasePage === 1;
-      document.getElementById('databaseNext').disabled = databasePage === pageCount;
-      document.getElementById('databasePageLabel').textContent = `Halaman ${databasePage} dari ${pageCount}`;
-      const pageRows = dataList.slice(offset, offset + pageSize);
-      const master = document.getElementById('checkSelectAll');
-      master.checked = pageRows.length > 0 && pageRows.every(row => selectedParticipantIds.has(row.id));
-      master.disabled = pageRows.length === 0;
-
-      if (dataList.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="15" class="p-8 text-center text-slate-400 font-medium">Tidak ada data peserta.</td></tr>`;
-        updateSelectedCount();
-        return;
+      tbody.replaceChildren();
+      document.getElementById('dashboardTotalCount').textContent = dataList.length;
+      if (!dataList.length) {
+        tbody.innerHTML = '<tr><td colspan="15" class="p-8 text-center text-slate-400 font-medium">Tidak ada data peserta.</td></tr>';
       }
+      appendDatabaseRows();
+    }
 
+    function appendDatabaseRows() {
+      const sentinel = document.getElementById('databaseLoadMore');
+      databaseLoadObserver.unobserve(sentinel);
+      const tbody = document.getElementById('dashboardTableBody');
+      const head = document.querySelector('#databaseTable thead');
+      const offset = databaseRenderedCount;
+      const batch = databaseFilteredRows.slice(offset, offset + databaseBatchSize);
       const labels = Array.from(head.rows[0].cells, cell => cell.textContent.trim());
       labels[0] = 'Pilih peserta';
       const rows = document.createDocumentFragment();
-      pageRows.forEach((row, index) => {
+      batch.forEach((row, index) => {
         const isChecked = selectedParticipantIds.has(row.id);
         const waClean = (row.whatsapp || '').replace(/[^0-9]/g, '');
         const waLink = waClean.startsWith('0') ? '62' + waClean.slice(1) : waClean;
@@ -2271,7 +2248,9 @@
           <td class="p-3 whitespace-nowrap text-slate-600">${escapeHtml(row.kecamatan || '-')}</td>
           <td class="p-3 whitespace-nowrap text-slate-600">${escapeHtml(row.desa || '-')}</td>
           <td class="p-3 whitespace-nowrap font-mono font-black text-rose-600">${escapeHtml(row.kode_undian || '-')}</td>
-          <td class="p-3 whitespace-nowrap text-slate-600">${escapeHtml(row.brand_favorit?.length ? row.brand_favorit.join(', ') : '-')}</td>
+          <td class="p-3 whitespace-nowrap text-slate-600">${row.brand_favorit?.length
+            ? `<ul class="database-brand-list">${row.brand_favorit.map(brand => `<li>${escapeHtml(brand)}</li>`).join('')}</ul>`
+            : '-'}</td>
           <td class="p-3 whitespace-nowrap text-slate-600">${escapeHtml(row.tipe_pelanggan ?? 'Belum Diisi')}</td>
           <td class="p-3 text-center whitespace-nowrap">
             <div class="flex items-center justify-center gap-2">
@@ -2290,13 +2269,15 @@
           if (cell.classList.contains('whitespace-nowrap') && !cell.querySelector('button')) {
             cell.title = cell.textContent.trim();
           }
-          const value = document.createElement('span');
+          const value = document.createElement('div');
           value.append(...cell.childNodes);
           cell.append(value);
         }
         rows.appendChild(tr);
       });
       tbody.appendChild(rows);
+      databaseRenderedCount += batch.length;
+      if (databaseRenderedCount < databaseFilteredRows.length) databaseLoadObserver.observe(sentinel);
       updateSelectedCount();
     }
 
@@ -2316,7 +2297,7 @@
     }
 
     function toggleSelectAll(masterCb) {
-      const checkboxes = document.querySelectorAll('#databaseTableBody input[type="checkbox"]');
+      const checkboxes = document.querySelectorAll('#dashboardTableBody input[type="checkbox"]');
       checkboxes.forEach(cb => {
         cb.checked = masterCb.checked;
         const id = parseInt(cb.value, 10);
@@ -2333,6 +2314,13 @@
     }
 
     function updateSelectedCount() {
+      const master = document.getElementById('checkSelectAll');
+      const displayed = databaseFilteredRows.slice(0, databaseRenderedCount);
+      const checkedCount = displayed.filter(row => selectedParticipantIds.has(row.id)).length;
+      master.disabled = !displayed.length;
+      master.checked = displayed.length > 0 && checkedCount === displayed.length;
+      master.indeterminate = checkedCount > 0 && checkedCount < displayed.length;
+
       const countEl = document.getElementById('selectedCount');
       const btn = document.getElementById('btnDeleteSelected');
       const count = selectedParticipantIds.size;
