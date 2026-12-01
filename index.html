@@ -598,7 +598,6 @@
             </select>
             <select id="selectTahun" aria-label="Tahun lahir" required class="h-12 px-3 rounded-2xl border border-rose-100 bg-rose-50/20 text-xs text-slate-700"></select>
           </div>
-          <input type="hidden" id="inputTanggalLahir">
         </div>
 
         <!-- Usia Otomatis -->
@@ -1086,7 +1085,7 @@
           <div class="grid grid-cols-2 gap-2">
             <div>
               <label class="block text-slate-400 font-bold mb-1">Tanggal Lahir</label>
-              <input type="date" id="editTanggalLahir" class="w-full h-10 px-3 rounded-xl border border-rose-100 focus:ring-2 focus:ring-rose-200">
+              <input type="date" id="editTanggalLahir" required class="w-full h-10 px-3 rounded-xl border border-rose-100 focus:ring-2 focus:ring-rose-200">
             </div>
             <div>
               <label class="block text-slate-400 font-bold mb-1">Jenis Kelamin</label>
@@ -1825,18 +1824,25 @@
       }
       [tgl, bln, thn].forEach(el => {
         el.addEventListener('change', () => {
-          const d = tgl.value, m = bln.value, y = thn.value;
-          const inputDOB = document.getElementById('inputTanggalLahir');
-          if (d && m && y) {
-            if (inputDOB) inputDOB.value = `${y}-${m}-${d}`;
-            calculateAge(`${y}-${m}-${d}`);
+          const birthDate = getRegistrationBirthDate();
+          if (birthDate) {
+            calculateAge(birthDate);
           } else {
-            if (inputDOB) inputDOB.value = '';
-            const wrapper = document.getElementById('wrapperUsia');
-            if (wrapper) wrapper.classList.add('hidden');
+            document.getElementById('wrapperUsia').classList.add('hidden');
           }
         });
       });
+    }
+
+    function getRegistrationBirthDate() {
+      const day = document.getElementById('selectTanggal').value;
+      const month = document.getElementById('selectBulan').value;
+      const year = document.getElementById('selectTahun').value;
+      if (!day || !month || !year || Number(year) > 2015) return null;
+
+      const date = Date.UTC(Number(year), Number(month) - 1, Number(day));
+      const isoDate = `${year}-${month}-${day}`;
+      return new Date(date).toISOString().slice(0, 10) === isoDate ? isoDate : null;
     }
 
     function calculateAge(birthdateStr) {
@@ -1897,9 +1903,14 @@
         return;
       }
 
+      const tglLahir = getRegistrationBirthDate();
+      if (!tglLahir) {
+        showNotification("Tanggal Lahir Tidak Valid", "Pilih tanggal, bulan, dan tahun lahir yang valid.", "error");
+        return;
+      }
+
       showLoading(true, "Mendaftarkan kupon undian...");
 
-      const tglLahir = document.getElementById('inputTanggalLahir').value;
       const jenisKelamin = document.getElementById('inputJenisKelamin').value;
       const prov = document.getElementById('selectProvinsi').value;
       const kab = document.getElementById('selectKabupaten').value;
@@ -1909,7 +1920,7 @@
       const payload = {
         nama: nama,
         whatsapp: whatsapp,
-        tanggal_lahir: tglLahir || null,
+        tanggal_lahir: tglLahir,
         jenis_kelamin: jenisKelamin,
         provinsi: prov,
         kabupaten: kab,
@@ -2433,10 +2444,16 @@
       const id = document.getElementById('editId')?.value;
       if (!id) return;
 
+      const tanggalLahir = document.getElementById('editTanggalLahir').value;
+      if (!tanggalLahir) {
+        showNotification("Tanggal Lahir Belum Diisi", "Isi tanggal lahir peserta sebelum menyimpan.", "error");
+        return;
+      }
+
       const payload = {
         nama: document.getElementById('editNama')?.value?.trim() || '',
         whatsapp: document.getElementById('editWhatsapp')?.value?.trim() || '',
-        tanggal_lahir: document.getElementById('editTanggalLahir')?.value || null,
+        tanggal_lahir: tanggalLahir,
         jenis_kelamin: document.getElementById('editJenisKelamin')?.value || 'Perempuan',
         provinsi: document.getElementById('editProvinsi')?.value?.trim() || '',
         kabupaten: document.getElementById('editKabupaten')?.value?.trim() || '',
